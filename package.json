@@ -1,0 +1,44 @@
+{
+  "description": "SDK JavaScript resmi DetekPay — terima pembayaran QRIS otomatis untuk website dan bot custom.",
+  "engines": {
+    "node": ">=18"
+  },
+  "exports": {
+    ".": {
+      "default": "./src/index.js",
+      "types": "./src/index.d.ts"
+    }
+  },
+  "files": [
+    "src",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "qris",
+    "payment",
+    "indonesia",
+    "gopay",
+    "shopee",
+    "webhook",
+    "telegram-bot"
+  ],
+  "license": "MIT",
+  "main": "./src/index.js",
+  "name": "detekpay",
+  "scripts": {
+    "test": "node --test test/sdk.test.js"
+  },
+  "type": "module",
+  "types": "./src/index.d.ts",
+  "version": "0.1.1",
+  "homepage": "https://detekpay.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DetekPay/sdk-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DetekPay/sdk-js/issues"
+  }
+}
