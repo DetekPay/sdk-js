@@ -132,6 +132,18 @@ export class DetekPay {
     return this.request('GET', '/api/key/info');
   }
 
+  async keyInfoText() {
+    const response = await this.fetchImpl(this.baseUrl + '/api/key/info?format=text', {
+      method: 'GET',
+      headers: { 'X-API-Key': this.apiKey },
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      throw new DetekPayError(text.trim() || `HTTP ${response.status}`, { status: response.status, data: text });
+    }
+    return text;
+  }
+
   async merchantStatus() {
     return this.request('GET', '/api/merchant/status');
   }
