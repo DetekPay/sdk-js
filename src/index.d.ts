@@ -55,6 +55,7 @@ export class DetekPay {
   getPayment(invoiceId: string): Promise<Record<string, unknown>>;
   getStatus(invoiceId: string): Promise<Record<string, unknown>>;
   keyInfo(): Promise<Record<string, unknown>>;
+  keyInfoText(): Promise<string>;
   merchantStatus(): Promise<Record<string, unknown>>;
   testWebhook(webhookUrl: string, scenario?: string): Promise<Record<string, unknown>>;
   waitForPaid(
