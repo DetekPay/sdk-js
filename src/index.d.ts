@@ -11,6 +11,8 @@ export interface Invoice {
 
 export interface PaymentConfirmedEvent {
   type: 'payment.confirmed';
+  eventId: string;
+  timestamp: number | null;
   invoiceId: string;
   amount: number | null;
   paidAt: string;
@@ -20,10 +22,27 @@ export interface PaymentConfirmedEvent {
   payload: Record<string, unknown>;
 }
 
+export interface PaymentExpiredEvent {
+  type: 'payment.expired';
+  eventId: string;
+  timestamp: number | null;
+  invoiceId: string;
+  amount: number | null;
+  payload: Record<string, unknown>;
+}
+
+export interface WebhookV2Options {
+  timestampHeader?: string | null;
+  signatureV2Header?: string | null;
+  toleranceSeconds?: number;
+  now?: number;
+}
+
 export type WebhookEvent =
   | PaymentConfirmedEvent
-  | { type: 'test'; payload: Record<string, unknown> }
-  | { type: 'ignored'; payload: Record<string, unknown> };
+  | PaymentExpiredEvent
+  | { type: 'test'; eventId: string; timestamp: number | null; payload: Record<string, unknown> }
+  | { type: 'ignored'; eventId: string; timestamp: number | null; payload: Record<string, unknown> };
 
 export class DetekPayError extends Error {
   status: number;
@@ -37,10 +56,19 @@ export function verifyWebhookSignature(
   secret: string,
 ): boolean;
 
+export function verifyWebhookSignatureV2(
+  rawBody: string | Buffer,
+  timestampHeader: string | undefined | null,
+  signatureV2Header: string | undefined | null,
+  secret: string,
+  options?: { toleranceSeconds?: number; now?: number },
+): boolean;
+
 export function parseWebhook(
   rawBody: string | Buffer,
   signatureHeader: string | undefined | null,
   secret?: string,
+  options?: WebhookV2Options,
 ): WebhookEvent;
 
 export interface DetekPayOptions {

@@ -4,6 +4,7 @@ import { DetekPay, parseWebhook } from 'detekpay';
 const detekpay = new DetekPay(process.env.DETEKPAY_API_KEY);
 const app = express();
 const orders = new Map();
+const seenEventIds = new Set();
 
 app.post('/checkout', express.json(), async (req, res) => {
   const invoice = await detekpay.createInvoice({
@@ -31,10 +32,15 @@ app.post('/webhook/detekpay', express.raw({ type: 'application/json' }), (req, r
 
   let event;
   try {
-    event = parseWebhook(req.body, req.get('x-detekpay-signature'), order.webhookSecret);
+    event = parseWebhook(req.body, req.get('x-detekpay-signature'), order.webhookSecret, {
+      timestampHeader: req.get('x-detekpay-timestamp'),
+      signatureV2Header: req.get('x-detekpay-signature-v2'),
+    });
   } catch (error) {
     return res.status(error.status || 400).json({ ok: false, error: error.message });
   }
+  if (event.eventId && seenEventIds.has(event.eventId)) return res.json({ ok: true });
+  if (event.eventId) seenEventIds.add(event.eventId);
   if (event.type !== 'payment.confirmed') return res.json({ ok: true });
   if (event.amount !== order.amount) return res.status(409).json({ ok: false, error: 'amount mismatch' });
   if (!order.paid) {

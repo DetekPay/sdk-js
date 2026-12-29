@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { DetekPay, DetekPayError, parseWebhook, verifyWebhookSignature } from '../src/index.js';
+import { DetekPay, DetekPayError, parseWebhook, verifyWebhookSignature, verifyWebhookSignatureV2 } from '../src/index.js';
 
 test('createInvoice sends X-API-Key and maps response', async () => {
   let seen;
@@ -69,4 +69,25 @@ test('parseWebhook returns confirmed event and throws on bad signature', () => {
   assert.equal(event.issuer, 'DANA');
   assert.throws(() => parseWebhook(body, 'deadbeef', 'secret-abc'), DetekPayError);
   assert.equal(parseWebhook(JSON.stringify({ is_test: true }), '', 'secret-abc').type, 'test');
+});
+
+test('webhook v2 anti-replay, anti-downgrade, expired', () => {
+  const now = 1767000000;
+  const body = JSON.stringify({ event: 'payment.confirmed', event_id: 'evt_1', timestamp: now, invoice_id: 'inv_1', amount: 15022, issuer: 'DANA' });
+  const sigV1 = createHmac('sha256', 'secret-abc').update(body).digest('hex');
+  const sigV2 = createHmac('sha256', 'secret-abc').update(`${now}.${body}`).digest('hex');
+  assert.equal(verifyWebhookSignatureV2(body, String(now), sigV2, 'secret-abc', { now }), true);
+  assert.equal(verifyWebhookSignatureV2(body, String(now), `sha256=${sigV2}`, 'secret-abc', { now }), true);
+  assert.equal(verifyWebhookSignatureV2(body, String(now - 301), sigV2, 'secret-abc', { now }), false);
+  assert.equal(verifyWebhookSignatureV2(body, String(now), 'deadbeef', 'secret-abc', { now }), false);
+  const event = parseWebhook(body, sigV1, 'secret-abc', { timestampHeader: String(now), signatureV2Header: sigV2, now });
+  assert.equal(event.eventId, 'evt_1');
+  assert.equal(event.timestamp, now);
+  assert.throws(() => parseWebhook(body, sigV1, 'secret-abc', { timestampHeader: String(now), signatureV2Header: 'deadbeef', now }), DetekPayError);
+  assert.equal(parseWebhook(body, sigV1, 'secret-abc').type, 'payment.confirmed');
+  const expiredBody = JSON.stringify({ event: 'payment.expired', event_id: 'evt_2', timestamp: now, invoice_id: 'inv_2', amount: 10000 });
+  const expiredSig = createHmac('sha256', 'secret-abc').update(`${now}.${expiredBody}`).digest('hex');
+  const expired = parseWebhook(expiredBody, '', 'secret-abc', { timestampHeader: String(now), signatureV2Header: expiredSig, now });
+  assert.equal(expired.type, 'payment.expired');
+  assert.equal(expired.eventId, 'evt_2');
 });

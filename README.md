@@ -34,13 +34,16 @@ Nominal dasar yang didukung: Rp100 – Rp9.999.901. Total yang dibayar pembeli t
 
 ## Terima webhook
 
-DetekPay mengirim `POST` JSON ke `webhookUrl` saat pembayaran terkonfirmasi, dengan header `X-DetekPay-Signature` (HMAC-SHA256 dari body mentah, memakai `webhook_secret` invoice). Verifikasi selalu memakai body mentah persis seperti diterima.
+DetekPay mengirim `POST` JSON ke `webhookUrl` saat pembayaran terkonfirmasi atau invoice kedaluwarsa (`payment.expired`, bila diaktifkan), dengan header `X-DetekPay-Signature` (HMAC-SHA256 dari body mentah) dan header anti-replay `X-DetekPay-Event-Id`, `X-DetekPay-Timestamp`, `X-DetekPay-Signature-V2` (HMAC-SHA256 dari `timestamp + "." + body`), memakai `webhook_secret` invoice. Verifikasi selalu memakai body mentah persis seperti diterima. Payload membawa `event_id` dan `timestamp`; simpan `event_id` yang sudah diproses untuk dedup pengiriman ulang.
 
 ```js
 import { parseWebhook } from 'detekpay';
 
 // rawBody: Buffer/string body mentah; signature: header x-detekpay-signature
-const event = parseWebhook(rawBody, signature, order.webhookSecret);
+const event = parseWebhook(rawBody, signature, order.webhookSecret, {
+  timestampHeader: req.get('x-detekpay-timestamp'),
+  signatureV2Header: req.get('x-detekpay-signature-v2'),
+});
 
 if (event.type === 'payment.confirmed') {
   // cocokkan event.amount dengan total invoice yang kamu simpan,

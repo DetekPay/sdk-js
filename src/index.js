@@ -24,7 +24,29 @@ export function verifyWebhookSignature(rawBody, signatureHeader, secret) {
   return timingSafeEqual(a, b);
 }
 
-export function parseWebhook(rawBody, signatureHeader, secret) {
+export function verifyWebhookSignatureV2(rawBody, timestampHeader, signatureV2Header, secret, options = {}) {
+  if (!secret) return false;
+  const timestampText = String(timestampHeader ?? '').trim();
+  if (!/^\d+$/.test(timestampText)) return false;
+  const timestamp = Number(timestampText);
+  const tolerance = options.toleranceSeconds ?? 300;
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  if (Math.abs(now - timestamp) > tolerance) return false;
+  let signature = String(signatureV2Header ?? '').trim();
+  if (signature.startsWith('sha256=')) signature = signature.slice(7);
+  if (!signature) return false;
+  const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ''), 'utf8');
+  const expected = createHmac('sha256', String(secret))
+    .update(Buffer.from(`${timestampText}.`, 'utf8'))
+    .update(body)
+    .digest('hex');
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(signature.toLowerCase(), 'utf8');
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+export function parseWebhook(rawBody, signatureHeader, secret, options = {}) {
   const text = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody ?? '');
   let payload;
   try {
@@ -32,17 +54,36 @@ export function parseWebhook(rawBody, signatureHeader, secret) {
   } catch {
     throw new DetekPayError('Webhook payload is not valid JSON', { status: 400 });
   }
+  const meta = {
+    eventId: payload?.event_id ?? '',
+    timestamp: Number.isFinite(Number(payload?.timestamp)) && payload?.timestamp != null ? Number(payload.timestamp) : null,
+  };
   if (payload && payload.is_test) {
-    return { type: 'test', payload };
+    return { type: 'test', ...meta, payload };
   }
-  if (!payload || payload.event !== 'payment.confirmed') {
-    return { type: 'ignored', payload };
+  if (!payload || (payload.event !== 'payment.confirmed' && payload.event !== 'payment.expired')) {
+    return { type: 'ignored', ...meta, payload };
   }
-  if (secret && !verifyWebhookSignature(text, signatureHeader, secret)) {
+  const hasV2 = Boolean(String(options.timestampHeader ?? '').trim() || String(options.signatureV2Header ?? '').trim());
+  if (secret && hasV2) {
+    if (!verifyWebhookSignatureV2(text, options.timestampHeader, options.signatureV2Header, secret, options)) {
+      throw new DetekPayError('Invalid webhook signature', { status: 401 });
+    }
+  } else if (secret && !verifyWebhookSignature(text, signatureHeader, secret)) {
     throw new DetekPayError('Invalid webhook signature', { status: 401 });
+  }
+  if (payload.event === 'payment.expired') {
+    return {
+      type: 'payment.expired',
+      ...meta,
+      invoiceId: payload.invoice_id ?? '',
+      amount: payload.amount ?? null,
+      payload,
+    };
   }
   return {
     type: 'payment.confirmed',
+    ...meta,
     invoiceId: payload.invoice_id ?? '',
     amount: payload.amount ?? null,
     paidAt: payload.paid_at ?? '',
